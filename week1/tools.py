@@ -1,4 +1,6 @@
 """Week 1 tools: functions our agent can call instead of guessing."""
+import math
+
 import yfinance as yf
 from langchain_core.tools import tool
 
@@ -19,14 +21,40 @@ def get_price(ticker: str) -> dict:
     }
 
 
+def _finite(value):
+    """Return value as a finite float, or None if it is missing or not a usable number."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 @tool
 def get_ratios(ticker: str) -> dict:
-    """Get key financial ratios for an NSE stock: P/E, profit margin and debt-to-equity."""
-    # TODO (Week 1): use yf.Ticker(ticker).info and return a dict like
-    # {"ticker": ..., "pe_ratio": ..., "profit_margin_pct": ..., "debt_to_equity": ...}
-    # Hint: look for keys like 'trailingPE', 'profitMargins', 'debtToEquity'.
-    # Some keys can be missing, so handle that instead of crashing.
-    raise NotImplementedError("Finish get_ratios in week1/tools.py")
+    """Get key financial ratios for an NSE stock (trailing figures from Yahoo Finance):
+    P/E, profit margin in percent, and debt-to-equity as reported by Yahoo Finance
+    (a percentage, so 10 means 10%, not 10x). A value of null means it is unavailable.
+    Use tickers like 'TCS.NS' or 'INFY.NS'."""
+    try:
+        info = yf.Ticker(ticker).info
+    except Exception as e:
+        return {"ticker": ticker, "error": f"Could not fetch data for {ticker}: {e}"}
+    if not isinstance(info, dict):
+        info = {}
+
+    pe = _finite(info.get("trailingPE"))
+    margin = _finite(info.get("profitMargins"))
+    debt_to_equity = _finite(info.get("debtToEquity"))
+    if pe is None and margin is None and debt_to_equity is None:
+        return {"ticker": ticker, "error": f"No ratio data for {ticker}. Did you add .NS?"}
+
+    return {
+        "ticker": ticker,
+        "pe_ratio": None if pe is None else round(pe, 2),
+        "profit_margin_pct": None if margin is None else round(margin * 100, 2),
+        "debt_to_equity": None if debt_to_equity is None else round(debt_to_equity, 2),
+    }
 
 
 TOOLS = [get_price, get_ratios]
